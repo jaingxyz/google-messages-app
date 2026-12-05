@@ -66,7 +66,11 @@ server.tool(
   "read_conversation",
   "Read recent messages in a conversation, identified by its EXACT thread name (as shown in list_conversations).",
   {
-    name: z.string().describe("Exact conversation name from list_conversations (case-insensitive)"),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .describe("Exact conversation name from list_conversations (case-insensitive)"),
     limit: z.number().int().min(1).max(100).default(30).describe("Max messages to return"),
   },
   async ({ name, limit }) => {
@@ -82,7 +86,11 @@ server.tool(
   "send_message",
   "Send an SMS/RCS message. `to` is matched against existing threads by EXACT name; if none matches it starts a new chat (use a phone number for new recipients). Returns an error if the send can't be confirmed.",
   {
-    to: z.string().describe("Exact existing thread name, or a phone number for a new chat"),
+    to: z
+      .string()
+      .trim()
+      .min(1)
+      .describe("Exact existing thread name, or a phone number for a new chat"),
     text: z.string().describe("Message body"),
   },
   async ({ to, text: body }) => {
@@ -114,7 +122,11 @@ server.tool(
   "delete_conversation",
   "Move a conversation to Trash (recoverable from the Messages Trash folder), matched by its EXACT name. Refuses on ambiguity. Destructive — only call with clear user intent.",
   {
-    name: z.string().describe("Exact conversation name from list_conversations (case-insensitive)"),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .describe("Exact conversation name from list_conversations (case-insensitive)"),
   },
   async ({ name }) => {
     try {

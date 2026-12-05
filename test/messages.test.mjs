@@ -76,3 +76,32 @@ test("_findConversation returns null once the list is exhausted", async () => {
   const m = listStub([[{ id: "/1", name: "Alice" }]]);
   assert.equal(await m._findConversation("Zed"), null);
 });
+
+test("_findConversation rejects empty or whitespace-only names", async () => {
+  const m = listStub([[{ id: "/1", name: "" }]]);
+  await assert.rejects(m._findConversation(""), /cannot be empty/);
+  await assert.rejects(m._findConversation("   "), /cannot be empty/);
+  await assert.rejects(m._findConversation(null), /cannot be empty/);
+});
+
+test("_locatorById escapes quotes and backslashes in href selectors", () => {
+  const seen = [];
+  const m = stub({
+    page: {
+      locator: (sel) => {
+        seen.push(sel);
+        return { first: () => sel };
+      },
+    },
+  });
+  const res = m._locatorById('/web/conversations/1"2\\3');
+  assert.equal(seen[0], 'mws-conversation-list-item:has(a[href="/web/conversations/1\\"2\\\\3"])');
+  assert.equal(res, seen[0]);
+});
+
+test("_hideWindowMac safely ignores invalid or non-integer PIDs", () => {
+  const m = new Messages();
+  for (const bad of [null, undefined, 0, -5, 1.5, "123; tell app", NaN, Infinity]) {
+    assert.doesNotThrow(() => m._hideWindowMac(bad));
+  }
+});

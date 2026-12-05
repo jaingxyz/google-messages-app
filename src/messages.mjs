@@ -24,6 +24,14 @@ const PROFILE_DIR =
   process.env.GM_PROFILE_DIR ||
   path.join(os.homedir(), "Library", "Application Support", "google-messages-mcp", "profile");
 
+export function escapeCssAttrValue(value) {
+  return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+export function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 // ---------------------------------------------------------------------------
 // SELECTORS — the fragile part. Edit here when the UI changes.
 // ---------------------------------------------------------------------------
@@ -123,10 +131,11 @@ export class Messages {
     // Extra flags that often help when trying true headless (experimental).
     // The Messages web SPA has historically crashed or failed to render under
     // headless Chromium; these are best-effort and may not be sufficient.
+    const linuxSandboxFlags =
+      process.platform === "linux" ? ["--no-sandbox", "--disable-setuid-sandbox"] : [];
     const headlessArgs = this.headless
       ? [
-          "--no-sandbox",
-          "--disable-setuid-sandbox",
+          ...linuxSandboxFlags,
           "--disable-dev-shm-usage",
           "--disable-gpu",
           "--disable-software-rasterizer",
@@ -202,12 +211,12 @@ export class Messages {
   _reclaimOrphanedProfile() {
     let pids;
     try {
-      // Match the profile path itself, not "--user-data-dir=…" — a pattern starting with
-      // "--" makes pgrep treat it as options ("illegal option").
-      pids = execFileSync("pgrep", ["-f", PROFILE_DIR], { encoding: "utf8" })
+      // Match the profile path literally with `--` so a leading `-` never acts
+      // as a pgrep option and regex metacharacters in PROFILE_DIR are escaped.
+      pids = execFileSync("pgrep", ["-f", "--", escapeRegex(PROFILE_DIR)], { encoding: "utf8" })
         .split("\n")
         .map((s) => parseInt(s, 10))
-        .filter(Boolean);
+        .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid);
     } catch {
       return false; // pgrep not found, or no matches
     }
@@ -240,7 +249,7 @@ export class Messages {
    * the user's real Chrome or other Chromium instances.
    */
   _hideWindowMac(pid) {
-    if (process.platform !== "darwin" || !pid) return;
+    if (process.platform !== "darwin" || !Number.isInteger(pid) || pid <= 0) return;
     const script = `
       tell application "System Events"
         try
@@ -264,7 +273,14 @@ export class Messages {
   async ensureReady() {
     if (this.page && !this.page.isClosed()) return this.page;
 
-    fs.mkdirSync(PROFILE_DIR, { recursive: true });
+    fs.mkdirSync(PROFILE_DIR, { recursive: true, mode: 0o700 });
+    if (process.platform !== "win32") {
+      try {
+        fs.chmodSync(PROFILE_DIR, 0o700);
+      } catch {
+        /* ignore if filesystem rejects chmod */
+      }
+    }
     // All logs go to stderr — stdout is reserved for the MCP protocol.
     console.error(
       `[messages] launching Chromium (profile: ${PROFILE_DIR}, headless: ${this.headless})`,
@@ -495,7 +511,12 @@ export class Messages {
   // Note: ambiguity is only detected within a single scroll window; two threads with the
   // identical display name far apart in the list won't be flagged (rare for exact names).
   async _findConversation(name) {
-    const target = name.trim().toLowerCase();
+    const target = String(name ?? "")
+      .trim()
+      .toLowerCase();
+    if (!target) {
+      throw new Error("Conversation name cannot be empty.");
+    }
     await this._scrollListTo(0);
     const seen = new Set();
     for (let pass = 0; pass < 80; pass++) {
@@ -520,7 +541,8 @@ export class Messages {
     // NB: use a single `a[href=...]` here — do NOT interpolate SEL.convItemLink, which is
     // a comma-list and would turn `:has(...)` into a match-any-row predicate.
     if (id && id.startsWith("/")) {
-      return this.page.locator(`${SEL.convItem}:has(a[href="${id}"])`).first();
+      const escaped = escapeCssAttrValue(id);
+      return this.page.locator(`${SEL.convItem}:has(a[href="${escaped}"])`).first();
     }
     // Fallback (no href was available): match by name text.
     return this.page.locator(SEL.convItem, { hasText: id }).first();

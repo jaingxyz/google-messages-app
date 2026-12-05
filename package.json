@@ -1,38 +1,44 @@
 {
   "name": "google-messages-mcp",
   "version": "1.0.0",
+  "private": true,
   "description": "Google Messages for web as a persistent-session macOS app + an MCP server to send/read/search/delete texts.",
   "type": "module",
   "bin": {
     "google-messages-mcp": "src/server.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.22.1"
   },
   "overrides": {
-    "@hono/node-server": "^2.0.5",
-    "hono": "4.13.13",
-    "proxy-addr": "2.0.8"
+    "@hono/node-server": "^2.1.11",
+    "body-parser": "^2.4.0",
+    "cross-spawn": "^7.1.2",
+    "fast-uri": "^3.1.9",
+    "hono": "^4.13.23",
+    "proxy-addr": "^2.0.8",
+    "qs": "^6.17.1"
   },
   "scripts": {
     "app": "node src/app.mjs",
     "mcp": "node src/server.mjs",
-    "lint": "for f in src/*.mjs tools/*.mjs test/*.mjs; do node --check \"$f\" || exit 1; done",
-    "test": "node --test test/*.test.mjs",
+    "lint": "for f in src/*.mjs tools/*.mjs test/*.mjs test/*.js; do [ -e \"$f\" ] && { node --check \"$f\" || exit 1; }; done; true",
+    "test": "node --test test/*.test.mjs test/*.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "postinstall": "playwright install chromium",
-    "prepare": "husky"
+    "prepare": "node -e \"if (process.env.CI || !require('fs').existsSync('.git')) process.exit(0)\" && husky"
   },
-  "author": "",
+  "author": "jaingxyz",
   "license": "AGPL-3.0-or-later",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "playwright": "^1.63.0",
-    "zod": "^4.6.5"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "playwright": "^1.65.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "fast-check": "^4.11.0",
     "husky": "^9.1.7",
-    "prettier": "^3.9.10"
+    "prettier": "^3.10.1"
   }
 }

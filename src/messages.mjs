@@ -76,8 +76,9 @@ const SEL = {
 };
 
 export class Messages {
-  constructor({ headless = false } = {}) {
+  constructor({ headless = false, hideWindow = true } = {}) {
     this.headless = headless;
+    this.hideWindow = Boolean(hideWindow);
     this.context = null;
     this.page = null;
     // Serializes all public operations so concurrent tool calls can't interleave
@@ -145,12 +146,18 @@ export class Messages {
         ]
       : [];
 
-    // For headed mode (the normal "app" window), move the window far off-screen
-    // so automation/navigation is not visible on your desktop. We also apply
-    // stealth flags so the SPA doesn't get throttled while occluded.
+    // For headed automation (default hideWindow=true), move the window far off-screen
+    // so navigation is not visible on your desktop. When hideWindow=false (`npm run app`
+    // or `npm run pair`), place a normal visible window on-screen so previously saved
+    // off-screen bounds in the persistent profile are overridden.
     if (!this.headless) {
-      baseArgs.push("--window-position=-100000,-100000");
-      baseArgs.push("--window-size=1,1"); // start as small as possible to reduce flash
+      if (this.hideWindow) {
+        baseArgs.push("--window-position=-100000,-100000");
+        baseArgs.push("--window-size=1,1"); // start as small as possible to reduce flash
+      } else {
+        baseArgs.push("--window-position=120,100");
+        baseArgs.push("--window-size=1100,820");
+      }
       baseArgs.push("--no-first-run");
       baseArgs.push("--no-default-browser-check");
       baseArgs.push("--disable-infobars");
@@ -269,6 +276,32 @@ export class Messages {
     }
   }
 
+  /**
+   * Restore/show the browser window on macOS when launched interactively
+   * (`npm run app` / `npm run pair`), overriding any minimized/off-screen state
+   * persisted in the Chromium profile.
+   */
+  _showWindowMac(pid) {
+    if (process.platform !== "darwin" || !Number.isInteger(pid) || pid <= 0) return;
+    const script = `
+      tell application "System Events"
+        try
+          set p to first process whose unix id is ${pid}
+          set visible of p to true
+          set miniaturized of window 1 of p to false
+          set position of window 1 of p to {120, 100}
+          set size of window 1 of p to {1100, 820}
+          set frontmost of p to true
+        end try
+      end tell
+    `;
+    try {
+      execFileSync("osascript", ["-e", script], { stdio: "ignore" });
+    } catch (e) {
+      console.error("[messages] osascript window show failed (non-fatal):", e.message);
+    }
+  }
+
   // --- browser lifecycle (unlocked: idempotent, also called by app.mjs) ----
   async ensureReady() {
     if (this.page && !this.page.isClosed()) return this.page;
@@ -289,11 +322,13 @@ export class Messages {
     try {
       this.context = await this._launchContext();
 
-      // Hide the launched browser immediately using its PID (safe, name-based matching
-      // would also affect the user's real Chrome).
+      // Hide (or explicitly show) the launched browser immediately using its PID.
       if (!this.headless && process.platform === "darwin") {
         const pid = this.context.browser?.()?.process?.()?.pid;
-        if (pid) this._hideWindowMac(pid);
+        if (pid) {
+          if (this.hideWindow) this._hideWindowMac(pid);
+          else this._showWindowMac(pid);
+        }
       }
     } catch (e) {
       const msg = String((e && e.message) || e);
@@ -316,24 +351,30 @@ export class Messages {
 
       if (!this.headless && process.platform === "darwin") {
         const pid = this.context.browser?.()?.process?.()?.pid;
-        if (pid) this._hideWindowMac(pid);
+        if (pid) {
+          if (this.hideWindow) this._hideWindowMac(pid);
+          else this._showWindowMac(pid);
+        }
       }
     }
 
-    // On macOS in headed mode, hide the launched browser (by PID) as early as possible.
-    // This is the reliable path for invisible automation while the SPA stays active.
+    // On macOS in headed mode, reinforce window visibility state once the window materializes.
     if (!this.headless && process.platform === "darwin" && this.context) {
       const pid = this.context.browser?.()?.process?.()?.pid;
       if (pid) {
-        this._hideWindowMac(pid);
-        // Reinforcement in case the window materializes after the first script
-        setTimeout(() => this._hideWindowMac(pid), 250);
-        setTimeout(() => {
+        if (this.hideWindow) {
           this._hideWindowMac(pid);
-          console.error(
-            "[messages] Chromium window fully hidden (visible=false + offscreen + minimized)",
-          );
-        }, 700);
+          setTimeout(() => this._hideWindowMac(pid), 250);
+          setTimeout(() => {
+            this._hideWindowMac(pid);
+            console.error(
+              "[messages] Chromium window fully hidden (visible=false + offscreen + minimized)",
+            );
+          }, 700);
+        } else {
+          this._showWindowMac(pid);
+          setTimeout(() => this._showWindowMac(pid), 400);
+        }
       }
     }
 

@@ -20,6 +20,7 @@
     "qs": "^6.17.1"
   },
   "scripts": {
+    "pair": "node src/pair.mjs",
     "app": "node src/app.mjs",
     "mcp": "node src/server.mjs",
     "lint": "for f in src/*.mjs tools/*.mjs test/*.mjs test/*.js; do [ -e \"$f\" ] && { node --check \"$f\" || exit 1; }; done; true",

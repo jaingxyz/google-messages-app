@@ -27,13 +27,13 @@ holds your pairing, so you log in once. The same profile is both the app window 
 npm install          # installs deps + the Chromium binary (postinstall)
 ```
 
-### First run — pair your phone
+### First run (or re-pairing) — pair your phone
 
 ```bash
-npm run app
+npm run pair
 ```
 
-A window opens showing a QR code. On your phone: **Google Messages → menu → Device pairing → QR code
+A visible window opens showing a QR code (and automatically closes once paired so the profile lock is released for your MCP client; use `npm run app` if you want to leave the desktop window open). On your phone: **Google Messages → menu → Device pairing → QR code
 scanner**, scan it, and tick **“Remember this computer.”** The session now persists.
 
 ## Use as an MCP server

@@ -15,7 +15,7 @@ const headlessEnv = process.env.GM_HEADLESS || process.env.HEADLESS || "";
 const headless =
   headlessEnv === "true" || headlessEnv === "1" ? true : headlessEnv === "new" ? "new" : false;
 
-const messages = new Messages({ headless });
+const messages = new Messages({ headless, hideWindow: false });
 await messages.ensureReady();
 const status = await messages.pairingStatus();
 console.error(status.message);

@@ -11,6 +11,9 @@ test("constructor does not launch a browser", () => {
   assert.equal(m.context, null);
   assert.equal(m.page, null);
   assert.equal(m.headless, true);
+  assert.equal(m.hideWindow, true);
+  const visible = new Messages({ hideWindow: false });
+  assert.equal(visible.hideWindow, false);
 });
 
 test("public calls are serialized and survive a failing call", async () => {
@@ -99,9 +102,10 @@ test("_locatorById escapes quotes and backslashes in href selectors", () => {
   assert.equal(res, seen[0]);
 });
 
-test("_hideWindowMac safely ignores invalid or non-integer PIDs", () => {
+test("_hideWindowMac and _showWindowMac safely ignore invalid or non-integer PIDs", () => {
   const m = new Messages();
   for (const bad of [null, undefined, 0, -5, 1.5, "123; tell app", NaN, Infinity]) {
     assert.doesNotThrow(() => m._hideWindowMac(bad));
+    assert.doesNotThrow(() => m._showWindowMac(bad));
   }
 });
